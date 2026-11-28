@@ -1,0 +1,26 @@
+name: hourly-update
+on:
+  schedule:
+    - cron: "13 * * * *"   # 毎時13分: 出馬表・オッズ・結果の取り込みと予想の更新
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: hourly
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - run: pip install -r requirements.txt
+      - run: python pipeline/daily.py
+      - name: commit
+        run: |
+          git config user.name "horse-ai-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add data/parsed docs/data
+          git diff --cached --quiet || git commit -m "data: $(TZ=Asia/Tokyo date '+%F %H:%M') 更新"
+          git pull --rebase -q origin main
+          git push
