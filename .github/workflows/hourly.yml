@@ -5,11 +5,12 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
-concurrency: hourly
+  actions: write
 jobs:
   run:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    concurrency: { group: update, cancel-in-progress: false }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -24,3 +25,23 @@ jobs:
           git diff --cached --quiet || git commit -m "data: $(TZ=Asia/Tokyo date '+%F %H:%M') 更新"
           git pull --rebase -q origin main
           git push
+  # GitHubのスケジュール実行はほとんど起動しないため、次の時刻まで待機して自分で次回を起動する。
+  # レースのある時間帯（日本時間 8〜17時）は30分ごと、それ以外は1時間ごと。待機中のジョブは常に1つだけ。
+  chain:
+    needs: run
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    concurrency: { group: chain, cancel-in-progress: true }
+    steps:
+      - name: 次の時刻まで待機して次回を起動
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          now=$(date +%s)
+          hour=$(TZ=Asia/Tokyo date +%-H)
+          if [ "$hour" -ge 8 ] && [ "$hour" -lt 17 ]; then step=1800; else step=3600; fi
+          next=$(( (now / step + 1) * step + 780 ))
+          [ $(( next - now )) -gt $(( step + 300 )) ] && next=$(( next - step ))
+          sleep $(( next - now ))
+          gh workflow run hourly.yml --repo "$GITHUB_REPOSITORY" --ref main

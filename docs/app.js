@@ -206,7 +206,7 @@
     const stName = R.stadium === "all" ? "全場" : day.venues.find((x) => x.code === R.stadium)?.name || "";
     main.appendChild(el(`<div class="grid layout">${sidebar(R, day)}<div class="stack">
       <section class="card typehead">${avatar(R.type, 52)}<div><h2>${esc(s.name)} <span class="muted" style="font-size:13px;font-weight:500">${esc(s.who)}・${s.label}${s.min > 1 ? `・1レース${s.min}点以上` : "・1点勝負"}</span></h2>
-        <p class="why" style="max-width:64ch">${esc(s.aim || s.desc)}。買い目は単勝オッズが発表されてから表示し、発走まで1時間ごとに更新します。</p></div>
+        <p class="why" style="max-width:64ch">${esc(s.aim || s.desc)}。買い目は単勝オッズが発表されてから表示し、発走まで30分〜1時間ごとに更新します。</p></div>
         <div class="kpis"><div><div class="k">直近30日 的中率</div><div class="v num">${r30.races ? pct(r30.hit_rate, 1) : "-"}</div></div>
         <div><div class="k">直近30日 回収率</div><div class="v num${r30.roi >= 1 ? " good" : ""}">${r30.bets ? pct(r30.roi, 1) : "-"}</div></div>
         <div><div class="k">長期検証 回収率</div><div class="v num">${lg ? pct(lg.roi, 1) : "-"}</div></div></div></section>
@@ -386,7 +386,7 @@
         <li><b>本線と押さえ</b>：基準を満たした買い目が「本線」。タイプごとの最低点数に届くよう、同じ狙いの範囲から「押さえ」を足します（点線の枠）。</li>
         <li><b>買い目の基準</b>：複数年の検証で、年ごとに安定して成績が良かった設定を採用。期待値の合わないレースは見送ります。</li></ul></section>
       <section class="card prose"><h2>更新と注意</h2>
-        <p>出馬表が発表されるとAIの評価を公開し、当日は1時間ごとに単勝オッズ・馬体重・結果を取り込みます。買い目はオッズ発表後に表示し、発走まで更新します（発走後は固定）。障害レースは対象外です。</p>
+        <p>出馬表が発表されるとAIの評価を公開し、当日は30分〜1時間ごとに単勝オッズ・馬体重・結果を取り込みます。買い目はオッズ発表後に表示し、発走まで更新します（発走後は固定）。障害レースは対象外です。</p>
         <p>画面の見方：信頼度 S・A・B・C は本命馬が1着になる確率の高さ。期待値は「確率×オッズ」で、1.0が損益トントンです。</p>
         <div class="warn">予想は的中や利益を保証するものではありません。馬券は控除率が20〜27.5%あり、長期的に回収率100%を超えるのは簡単ではありません。成績ページの数字を確認のうえ、余裕資金の範囲でお楽しみください。馬券の購入は20歳から。</div>
         <p class="sub" style="margin-top:10px">モデル更新日 ${esc(S.stats.updated)} ・ データ出典：JRA（日本中央競馬会）公式サイト</p></section></div></div>`));
