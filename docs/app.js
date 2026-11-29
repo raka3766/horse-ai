@@ -260,11 +260,11 @@
     const order = race.horses.slice().sort((a, b) => b.win - a.win).map((h) => h.num);
     const mark = (n) => ["◎", "○", "▲", "△", "△"][order.indexOf(n)] || "";
     const pops = race.horses.filter((h) => h.odds).slice().sort((a, b) => a.odds - b.odds).map((h) => h.num);
-    const rows = race.horses.map((h) => { const gap = h.mkt ? h.win / h.mkt : null;
+    const rows = race.horses.map((h) => { const gap = h.mkt ? (h.win0 ?? h.win) / h.mkt : null;
       return `<tr><td class="l"><span class="mark">${mark(h.num)}</span>${ln(h.num)}</td><td class="l name"><b>${esc(h.name)}</b> <span class="muted">${esc(h.sa)}・${h.carried ?? "-"}kg</span><br><span class="muted">${esc(h.jm || "")}${esc(h.jockey)} / ${esc(h.trainer)}</span></td>
       <td class="num">${pct(h.win, 1)}</td><td class="num">${pct(h.top3)}</td>
       <td class="num">${h.odds ? h.odds.toFixed(1) : "-"}</td><td class="num">${h.odds ? pops.indexOf(h.num) + 1 : "-"}</td>
-      <td class="num gap ${gap == null ? "" : gap >= 1.2 ? "up" : gap <= 0.8 ? "dn" : ""}" title="AIの1着確率 ÷ 人気（オッズ）から計算した確率。1より大きいほど、AIは人気以上に評価">${gap == null ? "-" : gap.toFixed(2)}</td>
+      <td class="num gap ${gap == null ? "" : gap >= 1.2 ? "up" : gap <= 0.8 ? "dn" : ""}" title="成績だけで見たAIの1着確率 ÷ 人気（オッズ）から計算した確率。1より大きいほど、成績の裏付けのわりに売れていない">${gap == null ? "-" : gap.toFixed(2)}</td>
       <td class="num">${h.sp == null ? "-" : (h.sp >= 0 ? "+" : "") + h.sp.toFixed(1)}</td><td class="num">${h.runs ? (h.top3r == null ? "-" : pct(h.top3r)) : "初"}</td>
       <td class="num">${h.days == null ? "-" : h.days >= 400 ? "400+" : h.days}</td><td class="num">${h.bw ? h.bw + (h.bwd == null ? "" : `(${h.bwd > 0 ? "+" : ""}${h.bwd})`) : "-"}</td>${res ? `<td class="num"><b>${h.place || "-"}</b></td>` : ""}</tr>`; }).join("");
     const cm = race.comment, cmHTML = `<dl class="comment">${cm.map(([t, s]) => `<dt>${esc(t)}</dt><dd>${esc(s)}</dd>`).join("")}</dl>`;
@@ -281,9 +281,9 @@
     main.appendChild(el(`<div>
       <div class="crumbs"><a class="back" id="back" href="${listHref}">← 一覧に戻る</a>
         ${prev ? `<a class="chip" href="${H.race(R.date, st.code, prev.rno)}">‹ ${prev.rno}R</a>` : ""}${next ? `<a class="chip" href="${H.race(R.date, st.code, next.rno)}">${next.rno}R ›</a>` : ""}</div>
-      <div class="pagehead"><h2>${esc(st.name)} <span class="num">${race.rno}R</span> ${esc(race.rname)}${race.grade ? `<span class="grade">${esc(race.grade)}</span>` : ""}</h2><span>${dlabel(R.date, true)} 発走 <b class="num">${race.start}</b>・${esc(race.cond)}・${esc(race.course)}${race.turn ? "（" + esc(race.turn) + "）" : ""}・${race.n}頭</span>${status(R.date, race)}<span class="conf ${race.conf}" title="AI信頼度">信頼度 ${race.conf}</span></div>
+      <div class="pagehead"><h2>${esc(st.name)} <span class="num">${race.rno}R</span> ${esc(race.rname)}${race.grade ? `<span class="grade">${esc(race.grade)}</span>` : ""}</h2><span>${dlabel(R.date, true)} 発走 <b class="num">${race.start}</b>・${esc(race.cond)}・${esc(race.course)}${race.turn ? "（" + esc(race.turn) + "）" : ""}・${race.n}頭</span>${status(R.date, race)}<span class="conf ${race.conf}" title="AI信頼度">信頼度 ${race.conf}</span><span class="st ${race.live ? "open" : "done"}">${race.live ? "直前モデル" : "朝モデル"}</span></div>
       <div class="grid racegrid"><div class="stack">
-        <section class="card"><h2>出馬表とAIの評価</h2><p class="sub">◎○▲△は1着確率の高い順。妙味＝AIの1着確率÷人気から計算した確率（1より大きいほど、AIは人気以上に評価）。指数＝近3走のスピード指数の平均（0が基準、高いほど速い）。${od ? `単勝オッズは ${esc(race.odds_at)} 時点。` : "単勝オッズ・馬体重は当日に表示されます。"}</p>
+        <section class="card"><h2>出馬表とAIの評価</h2><p class="sub">◎○▲△は1着確率の高い順。${race.live ? "AIの確率は直前モデル（成績＋単勝オッズ・馬体重）の値。" : "AIの確率は朝モデル（成績のみ）の値で、オッズ発表後は直前モデルに切り替わります。"}妙味＝成績だけで見たAIの1着確率÷人気から計算した確率（1より大きいほど、成績の裏付けのわりに売れていない）。指数＝近3走のスピード指数の平均（0が基準、高いほど速い）。${od ? `単勝オッズは ${esc(race.odds_at)} 時点。` : "単勝オッズ・馬体重は当日に表示されます。"}</p>
           <div class="tblwrap"><table><thead><tr><th class="l">馬番</th><th class="l">馬名・騎手 / 調教師</th><th>AI 1着</th><th>AI 3着内</th><th>単勝</th><th>人気</th><th>妙味</th><th>指数</th><th>3着内率</th><th>間隔(日)</th><th>馬体重</th>${res ? "<th>着順</th>" : ""}</tr></thead><tbody>${rows}</tbody></table></div>
           <div style="margin-top:12px">${bars(race)}</div></section>
         <section class="card"><h2>AIの見立て</h2><p class="sub">過去の成績から計算した確率にもとづく自動コメントです。</p>${cmHTML}</section>
@@ -397,9 +397,11 @@
         <section class="card"><h2>ブラインド検証</h2><p class="sub">${bt.from} 〜 ${bt.to}（${yen(bt.n_races)}レース）。学習にも設定選びにも一切使っていない期間。期間が短いので、当たりの少ないタイプほど数字が上下します。</p>${perfTable(bt.rows, "確定オッズでの検証です。実際は発走前のオッズで買うため、下振れすることがあります。")}</section></div>
       <div class="grid two"><section class="card"><h2>AIの基礎精度</h2><p class="sub">ブラインド検証期間での数値</p>
         <div class="tblwrap"><table><thead><tr><th class="l">指標</th><th>AI</th><th>比較</th></tr></thead><tbody>
-        <tr><td>本命馬が1着</td><td class="num">${pct(m.win_acc, 1)}</td><td>1番人気 <span class="num">${pct(m.mkt_win_acc, 1)}</span></td></tr>
-        <tr><td>本命馬が3着以内</td><td class="num">${pct(m.fav_top3, 1)}</td><td>1番人気 <span class="num">${pct(m.mkt_fav_top3, 1)}</span></td></tr></tbody></table></div>
-        <p class="sub" style="margin:8px 0 0">AIの本命はオッズを見ずに選んでいます。1番人気（市場の評価）のほうがよく当たりますが、両者の評価がずれた馬を探すのがこのアプリの狙いです。</p>
+        <tr><td>朝モデル（成績のみ）の本命が1着</td><td class="num">${pct(m.win_acc, 1)}</td><td>1番人気 <span class="num">${pct(m.mkt_win_acc, 1)}</span></td></tr>
+        <tr><td>朝モデルの本命が3着以内</td><td class="num">${pct(m.fav_top3, 1)}</td><td>1番人気 <span class="num">${pct(m.mkt_fav_top3, 1)}</span></td></tr>
+        ${m.live_win_acc != null ? `<tr><td>直前モデル（オッズ・馬体重込み）の本命が1着</td><td class="num">${pct(m.live_win_acc, 1)}</td><td>1番人気 <span class="num">${pct(m.mkt_win_acc, 1)}</span></td></tr>
+        <tr><td>直前モデルの本命が3着以内</td><td class="num">${pct(m.live_fav_top3, 1)}</td><td>1番人気 <span class="num">${pct(m.mkt_fav_top3, 1)}</span></td></tr>` : ""}</tbody></table></div>
+        <p class="sub" style="margin:8px 0 0">朝モデルはオッズを見ずに評価します。1番人気（市場の評価）のほうがよく当たりますが、両者のずれが「妙味」の手がかりになります。直前モデルは市場の評価も取り込みます。</p>
         <p class="sub" style="margin:8px 0 0">学習データ：${m.train_from} 〜 ${m.train_to} の ${yen(m.train_races)} レース</p></section>
       <section class="card"><h2>信頼度ランク別</h2><p class="sub">本命馬の1着率。AIの予測と実際がほぼ一致していれば、確率は信用できます</p>
         <div class="tblwrap"><table><thead><tr><th class="l">ランク</th><th>レース割合</th><th>AIの予測</th><th>実際</th></tr></thead><tbody>
@@ -414,7 +416,8 @@
         <div class="whos">${S.stats.strategies.map((s) => `<a class="who oth" href="${H.yoso(S.index.latest, "all", s.id)}">${avatar(s.id, 40)}<div><b>${esc(s.name)}</b> <span class="muted">${esc(s.who)}・${s.label}・${s.min > 1 ? s.min + "点以上" : "1点"}</span><p class="why">${esc(s.aim || s.desc)}。</p></div></a>`).join("")}</div></section>
       <div class="grid two"><section class="card prose"><h2>予想の仕組み</h2>
         <ul><li><b>データ</b>：JRA公式サイトの成績 約${(m.train_races / 10000).toFixed(1)}万レース分（2014年〜）。馬ごとのスピード指数（タイムを競馬場・距離・その日の馬場で補正）、着順、上がり3ハロン、脚質、クラス、間隔、条件別の成績、騎手・調教師の成績を独自に集計。</li>
-        <li><b>着順モデル</b>：出走馬の着順の並びそのものを学習し、単勝・複勝・馬連・ワイド・3連複・3連単の確率を計算。オッズは使わず、過去の成績だけで評価します。</li>
+        <li><b>朝モデル</b>：出走馬の着順の並びそのものを学習し、単勝・複勝・馬連・ワイド・3連複・3連単の確率を計算。オッズは使わず、過去の成績だけで評価します。</li>
+        <li><b>直前モデル</b>：当日の単勝オッズ・人気・馬体重・馬場状態も入力に加えたモデル。オッズが発表されたレースは、表示する確率をこちらに切り替えます。買い目は、検証で成績の良かった側のモデルを予想タイプごとに使います。</li>
         <li><b>オッズとの比較</b>：当日の単勝オッズを取得し、「AIの確率のわりにオッズが高い（売れていない）」買い目を探します。単勝は実オッズ、そのほかの券種は単勝オッズと過去の払戻から推定したオッズで期待値を計算。</li>
         <li><b>本線と押さえ</b>：基準を満たした買い目が「本線」。タイプごとの最低点数に届くよう、同じ狙いの範囲から「押さえ」を足します（点線の枠）。</li>
         <li><b>買い目の基準</b>：複数年の検証で、年ごとに安定して成績が良かった設定を採用。期待値の合わないレースは見送ります。</li></ul></section>

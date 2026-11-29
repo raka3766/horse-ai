@@ -4,25 +4,30 @@ import numpy as np
 import strategy as S
 
 SCRATCH = os.environ.get("HORSE_SCRATCH", "/tmp")
-Z = pickle.load(open(os.path.join(SCRATCH, "hprep_morning.pkl"), "rb"))
-years = Z["years"]
-ys = sorted(set(years))
-te, sel = years == ys[-1], (years >= Z["first_odds_year"]) & (years < ys[-1])
-pmax, nrun = Z["win"].max(1), Z["mask"].sum(1)
-print("selection years", sorted(set(years[sel])), sel.sum(), "| test", ys[-1], te.sum())
+# 朝モデル（成績のみ）と直前モデル（オッズ・馬体重込み）の両方で検証し、タイプごとに成績の良い側を採用する
+ZS = {}
+for variant in ("morning", "live"):
+    p = os.path.join(SCRATCH, f"hprep_{variant}.pkl")
+    if os.path.exists(p):
+        Z = pickle.load(open(p, "rb"))
+        ys = sorted(set(Z["years"]))
+        Z["te"], Z["sel"] = Z["years"] == ys[-1], (Z["years"] >= Z["first_odds_year"]) & (Z["years"] < ys[-1])
+        Z["pmax"], Z["nrun"] = Z["win"].max(1), Z["mask"].sum(1)
+        ZS[variant] = Z
+        print(variant, "selection years", sorted(set(Z["years"][Z["sel"]])), Z["sel"].sum(), "| test", ys[-1], Z["te"].sum())
 
 
 def G(base, **grid):
     return [dict(base, **dict(zip(grid, vals))) for vals in itertools.product(*grid.values())]
 
 
-def ev(m, st):
+def ev(Z, m, st):
     idx, P = Z["cand"][st["kind"]]
     O = Z["odds"][st["kind"]]
     hr, hp, hy = Z["hits"][st["kind"]]
     w = m[hr]
     new = np.cumsum(m) - 1
-    return S.evaluate(P[m], O[m], st, pmax[m], nrun[m], (new[hr[w]], hp[w], hy[w]))
+    return S.evaluate(P[m], O[m], st, Z["pmax"][m], Z["nrun"][m], (new[hr[w]], hp[w], hy[w]))
 
 
 META = {  # id: (名前, 予想師, ひとこと, 説明, 狙い)
@@ -52,32 +57,34 @@ TYPES = [
     ("umaren", 0.12, G(dict(kind="umaren", n=2), pmin=[.03, .05, .08], ev=[.9, 1.0], fill=[4, 5], fev=[.8, .9], fpmin=[.02, .03]), "roi"),
     ("trio", 0.12, G(dict(kind="trio", n=3), pmin=[.02, .04], ev=[.9, 1.0, 1.1], fill=[5, 7], fev=[.8, .9], fpmin=[.01, .02]), "roi"),
     ("tierce", 0.08, G(dict(kind="tierce", n=3), pmin=[.003, .005, .01], ev=[1.0, 1.2], fill=[10, 15], fev=[.8, 1.0], fpmin=[.002, .003]), "roi"),
-    ("ana", 0.12, G(dict(kind="win", by="ev", omin=15), n=[1, 2, 3], pmin=[.03, .04, .05, .06], ev=[1.2, 1.5, 2.0]), "roi"),
+    ("ana", 0.05, G(dict(kind="win", by="ev", omin=15), n=[1, 2, 3], pmin=[.02, .03, .04, .05], ev=[1.0, 1.1, 1.2, 1.5]), "roi"),
 ]
-ysel = years[sel]
 out = []
 for sid, share, cands, goal in TYPES:
     best = None
-    for c in cands:
-        r, cost, ret = ev(sel, c)
-        if r["races"] / sel.sum() < share:
-            continue
-        yr = [ret[ysel == y].sum() / max(cost[ysel == y].sum(), 1) for y in sorted(set(ysel))]
-        if goal == "hit":
-            if r["roi"] < 0.84:
+    for variant, Z in ZS.items():
+        ysel = Z["years"][Z["sel"]]
+        for c0 in cands:
+            r, cost, ret = ev(Z, Z["sel"], c0)
+            if r["races"] / Z["sel"].sum() < share:
                 continue
-            r["score"] = r["hit_rate"]
-        else:
-            r["score"] = r["roi"] - 0.5 * float(np.std(yr))
-        if best is None or r["score"] > best[1]["score"]:
-            best = (c, r, yr)
+            yr = [ret[ysel == y].sum() / max(cost[ysel == y].sum(), 1) for y in sorted(set(ysel))]
+            if goal == "hit":
+                if r["roi"] < 0.84:
+                    continue
+                r["score"] = r["hit_rate"]
+            else:
+                r["score"] = r["roi"] - 0.5 * float(np.std(yr))
+            if best is None or r["score"] > best[1]["score"]:
+                best = (dict(c0, src=variant), r, yr)
     if best is None:
         print(sid, "no candidate")
         continue
-    c, r, yr = best
-    t = ev(te, c)[0]
-    print(f"{sid:7s} SEL R={r['races']:6d}({r['races'] / sel.sum():.2f}) pts={r['bets'] / r['races']:.1f} hit={r['hit_rate']:.3f} roi={r['roi']:.3f} [" + " ".join(f"{x:.2f}" for x in yr)
-          + f"] | TEST R={t['races']:5d} hit={t['hit_rate']:.3f} avg={t['avg_pay']:.0f} roi={t['roi']:.3f}  # " + " ".join(f"{k}={x}" for k, x in c.items()), flush=True)
+    c0, r, yr = best
+    Z = ZS[c0["src"]]
+    t = ev(Z, Z["te"], c0)[0]
+    print(f"{sid:7s} [{c0['src']:7s}] SEL R={r['races']:6d}({r['races'] / Z['sel'].sum():.2f}) pts={r['bets'] / r['races']:.1f} hit={r['hit_rate']:.3f} roi={r['roi']:.3f} [" + " ".join(f"{x:.2f}" for x in yr)
+          + f"] | TEST R={t['races']:5d} hit={t['hit_rate']:.3f} avg={t['avg_pay']:.0f} roi={t['roi']:.3f}  # " + " ".join(f"{k}={x}" for k, x in c0.items() if k != "src"), flush=True)
     m = META[sid]
-    out.append(dict(c, id=sid, name=m[0], who=m[1], tagline=m[2], desc=m[3], aim=m[4]))
+    out.append(dict(c0, id=sid, name=m[0], who=m[1], tagline=m[2], desc=m[3], aim=m[4]))
 json.dump(out, open(os.path.join(SCRATCH, "hstrategies.json"), "w"), ensure_ascii=False, indent=1)

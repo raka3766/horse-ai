@@ -71,13 +71,14 @@ def minutes_to(date, start, now):
     return (t - now).total_seconds() / 60
 
 
-def horse_rows(Dr, win, top3, mkt):
+def horse_rows(Dr, win, top3, mkt, win0=None):
     f = lambda x, n=2: (None if x != x else round(float(x), n))
     out = []
     for k, r in enumerate(Dr.itertuples()):
         out.append(dict(num=int(r.num), frame=int(r.frame) if r.frame == r.frame else 0, name=r.horse, sa=f"{r.sex}{int(r.age) if r.age == r.age else ''}",
                         carried=f(r.carried, 1), jockey=str(r.jockey), jm=r.jmark if isinstance(r.jmark, str) else "", trainer=str(r.trainer),
                         win=round(float(win[k]), 4), top3=round(float(top3[k]), 4),
+                        win0=(round(float(win0[k]), 4) if win0 is not None else round(float(win[k]), 4)),
                         odds=f(r.odds, 1), mkt=(round(float(mkt[k]), 4) if mkt is not None else None),
                         bw=(int(r.bw) if r.bw == r.bw else None), bwd=(int(r.bw_diff) if r.bw_diff == r.bw_diff else None),
                         runs=int(r.h_n) if r.h_n == r.h_n else 0, sp=f(r.sp_m3), top3r=f(r.h_top3, 3), l3=f(r.l3_m3, 3), jt3=f(r.j_top3, 3),
@@ -86,13 +87,29 @@ def horse_rows(Dr, win, top3, mkt):
     return out
 
 
-def predict_day(Dd, feats, booster, pay, cfg, now, odds_at, final=False):
-    """1日分の予想を作る。戻り値 {race_id: race dict}（買い目はオッズがそろったレースだけ）"""
-    RT = dataset.race_table(Dd)
-    T, mask, num = RT["T"], RT["mask"], RT["num"]
+def _variant(Dd, RT, feats, booster, temps, pay, Om, mkt, race, prefix=""):
+    """1つのモデル（朝 or 直前）で、スコア→買い目候補→オッズ（単勝は実、他は推定）を作る"""
+    mask = RT["mask"]
     sc = np.zeros(mask.shape)
     sc[RT["ridx"], RT["slot"]] = booster.predict(Dd[feats].values.astype(np.float32))
-    cand, win, top3 = S.candidates(sc, mask, cfg["temps"])
+    cand, win, top3 = S.candidates(sc, mask, temps)
+    odds = {}
+    for k in S.KS:
+        idx, P = cand[k]
+        if k == "win":
+            odds[k] = np.take_along_axis(Om, idx, 1)
+        elif k in pay:
+            odds[k] = pay[k].predict(S.payout_features(k, idx, P, win, race, mkt)).reshape(idx.shape)
+    return dict(cand=cand, win=win, top3=top3, odds=odds)
+
+
+def predict_day(Dd, feats, booster, pay, cfg, now, odds_at, final=False, live=None):
+    """1日分の予想を作る。戻り値 {race_id: race dict}
+    朝モデル（成績のみ）は常に計算。単勝オッズがそろったレースは直前モデル（オッズ・馬体重込み）も計算し、
+    表示する確率は直前モデル、買い目は各予想タイプが検証で選んだ側のモデル（st["src"]）で作る。
+    live: dict(booster, feats, temps, pay) または None"""
+    RT = dataset.race_table(Dd)
+    mask, num = RT["mask"], RT["num"]
     Om = np.zeros(mask.shape, dtype=np.float32)
     Om[RT["ridx"], RT["slot"]] = np.nan_to_num(Dd["odds"].values.astype(np.float32))
     has_od = (np.where(mask, Om, 1.0) > 0).all(1)
@@ -101,35 +118,36 @@ def predict_day(Dd, feats, booster, pay, cfg, now, odds_at, final=False):
     info = Dd.groupby("race_id", sort=False).first()
     race = dict(n=mask.sum(1).astype(np.float32), cls=info["cls"].values.astype(np.float32), surf=info["surf"].values.astype(np.float32),
                 dist=info["dist"].values.astype(np.float32))
-    odds = {}
-    for k in S.KS:
-        idx, P = cand[k]
-        if k == "win":
-            odds[k] = np.take_along_axis(Om, idx, 1)
-        elif k in pay:
-            odds[k] = pay[k].predict(S.payout_features(k, idx, P, win, race, mkt)).reshape(idx.shape)
+    V = {"morning": _variant(Dd, RT, feats, booster, cfg["temps"], pay, Om, mkt, race)}
+    if live is not None and has_od.any():
+        V["live"] = _variant(Dd, RT, live["feats"], live["booster"], live["temps"], live["pay"], Om, mkt, race)
     out = {}
-    groups = Dd.groupby("race_id", sort=False)
-    for i, (rid, Dr) in enumerate(groups):
+    for i, (rid, Dr) in enumerate(Dd.groupby("race_id", sort=False)):
         n = int(mask[i].sum())
         if n < 5 or n > M.MAXN:
             continue
         h = info.loc[rid]
-        horses = horse_rows(Dr, win[i], top3[i], mkt[i] if has_od[i] else None)
-        summary, comment = PB.race_comment(None, horses, win[i][:n], top3[i][:n], mkt[i][:n] if has_od[i] else None)
-        order = np.argsort(-cand["tierce"][1][i])[:10]
+        show = V["live"] if ("live" in V and has_od[i]) else V["morning"]
+        win, top3, win0 = show["win"][i], show["top3"][i], V["morning"]["win"][i]
+        horses = horse_rows(Dr, win, top3, mkt[i] if has_od[i] else None, win0)
+        summary, comment = PB.race_comment(None, horses, win[:n], top3[:n], mkt[i][:n] if has_od[i] else None, win0[:n])
         r = dict(id=rid, rno=int(h["rno"]), rname=str(h["rname"]), start=str(h["start"]), grade=str(h["grade"]) if isinstance(h["grade"], str) else "",
                  cond=f"{h['category']} {h['class']}", course=f"{h['surface']}{int(h['dist'])}m", turn=str(h["turn"]), n=n,
-                 conf=PB.conf_rank(float(win[i].max())), fav=int(num[i][int(win[i].argmax())]), horses=horses, summary=summary, comment=comment,
-                 picks={}, why={}, odds_at=(odds_at if has_od[i] else None))
+                 conf=PB.conf_rank(float(win.max())), fav=int(num[i][int(win.argmax())]), horses=horses, summary=summary, comment=comment,
+                 picks={}, why={}, odds_at=(odds_at if has_od[i] else None), live=bool("live" in V and has_od[i]))
         if has_od[i]:
             r["top"] = {}
             for k in ("tierce", "trio", "wide"):
-                idx, P = cand[k]
-                r["top"][k] = [dict(c=PB.combo_str(k, M.COMBOS[k][idx[i, j]], num[i]), p=round(float(P[i, j]), 4), o=round(float(odds[k][i, j]), 1)) for j in range(6)]
+                idx, P = show["cand"][k]
+                r["top"][k] = [dict(c=PB.combo_str(k, M.COMBOS[k][idx[i, j]], num[i]), p=round(float(P[i, j]), 4), o=round(float(show["odds"][k][i, j]), 1)) for j in range(6)]
             for st in cfg["strategies"]:
-                idx, P = cand[st["kind"]]
-                picks, near = PB.make_picks(st, idx[i], P[i], odds[st["kind"]][i], float(win[i].max()), n, num[i])
+                src = V.get(st.get("src", "morning"))
+                if src is None:
+                    r["picks"][st["id"]] = []
+                    r["why"][st["id"]] = dict(s="直前モデルの準備待ち。", d="このタイプは直前モデルで買い目を作ります。")
+                    continue
+                idx, P = src["cand"][st["kind"]]
+                picks, near = PB.make_picks(st, idx[i], P[i], src["odds"][st["kind"]][i], float(src["win"][i].max()), n, num[i])
                 r["picks"][st["id"]] = picks
                 r["why"][st["id"]] = PB.pick_comment(st, picks, near, "確定" if final else odds_at)
         out[rid] = r
@@ -172,6 +190,7 @@ def main():
     booster, pay, cfg = PB.load_models()
     feats = cfg["feats"]
     assert feats == feats0, "特徴量の定義がモデルと一致しません"
+    live = PB.load_live(cfg)
     kinds = {st["id"]: st["kind"] for st in cfg["strategies"]}
     sids = list(kinds)
     R, U, P = parse.load("races"), parse.load("runners"), parse.load("payouts")
@@ -187,7 +206,7 @@ def main():
         old = {r["id"]: r for v in day["venues"] for r in v["races"]}
         if date in dates:
             Dd = D[(D.date == date) & D.race_id.isin(set(er.race_id))]
-            new = predict_day(Dd, feats, booster, pay, cfg, now, now.strftime("%H:%M")) if len(Dd) else {}
+            new = predict_day(Dd, feats, booster, pay, cfg, now, now.strftime("%H:%M"), live=live) if len(Dd) else {}
             for rid, r in new.items():
                 o = old.get(rid)
                 if o and ("result" in o or minutes_to(date, o["start"], now) <= CLOSE_MIN):

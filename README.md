@@ -16,6 +16,10 @@ data/parsed/*.csv.gz   … 2014年以降の全レース（約4.5万レース・6
   ・スピード指数（タイムを競馬場・距離・その日の馬場で補正）、着順、上がり、脚質、クラス、間隔、騎手・調教師 など
   ・単勝・複勝・馬連・ワイド・3連複・3連単の確率を計算（オッズは使わない）
         │
+直前モデル
+  ・上の特徴量に、当日の単勝オッズ・人気・馬体重・馬場状態を加えたモデル（2014年以降の確定オッズで学習）
+  ・オッズが発表されたレースは、表示する確率と買い目をこちらで作る
+        │
 オッズとの比較 (pipeline/strategy.py)
   ・単勝は実オッズ、その他の券種は「単勝オッズ＋過去の払戻」から配当を推定
   ・AI確率×オッズ（期待値）で買い目を選ぶ。設定は複数年のウォークフォワード検証で選定
@@ -44,8 +48,10 @@ cd pipeline
 python crawl.py 2014-01 2026-11          # 成績ページの取得
 python parse.py                          # 表形式に変換
 python crawl_odds.py 2014 2026           # 確定オッズ（単勝・複勝）
-HORSE_SCRATCH=/tmp python train.py morning 2026-01-01   # ウォークフォワード学習
+HORSE_SCRATCH=/tmp python train.py morning 2026-01-01   # ウォークフォワード学習（朝モデル）
+HORSE_SCRATCH=/tmp python train.py live 2026-01-01      # ウォークフォワード学習（直前モデル）
 HORSE_SCRATCH=/tmp python prep.py morning 2019          # 買い目候補・的中・オッズの準備
+HORSE_SCRATCH=/tmp python prep.py live 2019
 HORSE_SCRATCH=/tmp python choose.py                     # 予想タイプの設定選び
 HORSE_SCRATCH=/tmp python finalize.py                   # 成績集計・本番モデル・予想JSON
 ```

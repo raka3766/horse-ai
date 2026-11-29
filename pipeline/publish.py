@@ -31,6 +31,16 @@ def load_models():
     return booster, pay, cfg
 
 
+def load_live(cfg):
+    """直前モデル（単勝オッズ・馬体重・馬場込み）一式。無ければ None"""
+    path = os.path.join(MODELS, "model_live.txt")
+    if not os.path.exists(path) or "feats_live" not in cfg:
+        return None
+    pay = {k: lgb.Booster(model_file=os.path.join(MODELS, f"payout_live_{k}.txt")) for k in S.KS
+           if os.path.exists(os.path.join(MODELS, f"payout_live_{k}.txt"))}
+    return dict(booster=lgb.Booster(model_file=path), feats=cfg["feats_live"], temps=cfg["temps_live"], pay=pay)
+
+
 def combo_str(kind, horses, nums):
     """枠index の組 → 馬番の文字列（3連単は着順どおり、他は馬番の小さい順）"""
     ns = [int(nums[h]) for h in horses]
@@ -79,7 +89,7 @@ def horse_note(h, field):
     return good, bad
 
 
-def race_comment(race, horses, win, top3, mkt):
+def race_comment(race, horses, win, top3, mkt, win0=None):
     """戻り値: (一行要約, [(見出し, 本文), ...])"""
     order = [int(x) for x in np.argsort(-win)]
     f, r2, r3 = order[0], order[1], order[2]
@@ -97,16 +107,17 @@ def race_comment(race, horses, win, top3, mkt):
         s2 += f"{nm(k)}は1着{float(win[k]) * 100:.0f}%・3着以内{float(top3[k]) * 100:.0f}%" + ("。" + "、".join(g[:2]) if g else "") + ("。ただし" + w[0] if w else "") + "。"
     parts.append(("相手", s2))
     if mkt is not None:
-        gap = [(float(win[k] / max(mkt[k], 1e-6)), k) for k in range(len(horses)) if win[k] >= 0.06]
+        w0 = win if win0 is None else win0       # 妙味は「成績だけで見たAI評価」と人気の比較
+        gap = [(float(w0[k] / max(mkt[k], 1e-6)), k) for k in range(len(horses)) if w0[k] >= 0.06]
         up = sorted(gap, reverse=True)[:2]
         dn = sorted(gap)[:1]
-        s3 = "AIの評価が人気を上回るのは" + "、".join(f"{nm(k)}（AI {float(win[k]) * 100:.0f}%・人気からの計算 {float(mkt[k]) * 100:.0f}%・単勝{horses[k]['odds']:.1f}倍）" for g, k in up if g > 1.15)
+        s3 = "成績だけで見たAIの評価が人気を上回るのは" + "、".join(f"{nm(k)}（成績からの評価 {float(w0[k]) * 100:.0f}%・人気からの計算 {float(mkt[k]) * 100:.0f}%・単勝{horses[k]['odds']:.1f}倍）" for g, k in up if g > 1.15)
         if "（" in s3:
             parts.append(("妙味", s3 + "。売れている割に来る確率が高いと見る馬。"))
         fm = int(np.argmax(mkt))
         if dn and dn[0][0] < 0.75:
             k = dn[0][1]
-            parts.append(("過剰人気", f"{nm(k)}は単勝{horses[k]['odds']:.1f}倍と売れているが、AIの1着確率は{float(win[k]) * 100:.0f}%で、オッズほどの信頼はないと見る。"))
+            parts.append(("過剰人気", f"{nm(k)}は単勝{horses[k]['odds']:.1f}倍と売れているが、成績から見た1着確率は{float(w0[k]) * 100:.0f}%で、オッズほどの裏付けはないと見る。"))
         if fm != f:
             parts.append(("人気", f"1番人気は{nm(fm)}（単勝{horses[fm]['odds']:.1f}倍）で、AIの本命とは異なる。"))
     n = len(horses)
