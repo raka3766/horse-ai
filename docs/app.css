@@ -258,3 +258,9 @@ a.rk:hover { background: var(--surface2); }
 .pending { font-size: 12px; color: var(--gold); background: var(--gold-soft); border-radius: 6px; padding: 2px 8px; }
 .gap.up { color: var(--hit); font-weight: 700; } .gap.dn { color: var(--muted); }
 td.name { white-space: normal; min-width: 150px; }
+
+/* ---- レース一覧（全レース） ---- */
+.tips1 { gap: 6px; }
+.tipc { display: inline-flex; align-items: center; gap: 2px; border: 1px solid var(--line); border-radius: 999px; padding: 1px 6px 1px 2px; background: var(--surface2); font-size: 13px; }
+.tipc.off { opacity: .38; }
+.tipc.won { border-color: var(--hit); background: var(--hit-soft); }

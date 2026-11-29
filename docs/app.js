@@ -31,6 +31,7 @@
     home: () => "#/home",
     yoso: (date, stadium = "all", type = S.type) => `#/yoso/${date}/${stadium}/${type}`,
     race: (date, jcd, rno) => `#/race/${date}/${jcd}/${rno}`,
+    races: (date, stadium = "all") => `#/races/${date}/${stadium}`,
     yosan: (date) => `#/yosan/${date}`,
     seiseki: (p = store.get("period", "30")) => `#/seiseki/${p}`,
     kaisetsu: () => "#/kaisetsu" };
@@ -39,6 +40,7 @@
     switch (p[0]) {
       case "yoso": return { name: "yoso", date: okd(p[1]), stadium: p[2] && p[2] !== "all" ? p[2] : "all", type: strat(p[3]) ? p[3] : (strat(S.type) ? S.type : S.stats.strategies[0].id) };
       case "race": return { name: "race", date: okd(p[1]), jcd: p[2], rno: +p[3] };
+      case "races": return { name: "races", date: okd(p[1]), stadium: p[2] && p[2] !== "all" ? p[2] : "all" };
       case "yosan": return { name: "yosan", date: okd(p[1]) };
       case "seiseki": return { name: "seiseki", period: ["7", "30", "all", "live"].includes(p[1]) ? p[1] : "30" };
       case "kaisetsu": return { name: "kaisetsu" };
@@ -218,12 +220,43 @@
     bindSidebar(main, R);
   }
 
+  // ================= レース一覧（全レース） =================
+  function allRow(R, st, race) {
+    const res = race.result; setFR(race); const f = favOf(race);
+    const tips = S.stats.strategies.map((s) => { const n = (race.picks[s.id] || []).length, h = hitOf(race, s.id);
+      return `<span class="tipc${n ? "" : " off"}${h ? " won" : ""}" title="${esc(s.name)}：${n ? n + "点" + (h ? "（的中）" : "") : "見送り"}">${avatar(s.id, 20)}<b class="num">${n || "-"}</b></span>`; }).join("");
+    return `<a class="row${Object.keys((res || {}).hits || {}).length ? " hit" : ""}" href="${H.race(R.date, st.code, race.rno)}" title="クリックで出走表・AIの見立て・全予想師の買い目と理由を表示">
+      <div class="rno num">${race.rno}R<small>${esc(race.start)}</small></div>
+      <div class="meta"><b>${esc(st.name)} ${esc(race.rname)}</b>${race.grade ? `<span class="grade">${esc(race.grade)}</span>` : ""}<br>${esc(race.course)}・${race.n}頭　本命 ${ln(f.num)} ${esc(f.name)} <span class="num">${pct(f.win)}</span></div>
+      ${bars(race)}
+      <div class="picks tips1">${tips}</div>
+      <div class="rowR">${res ? `<span class="tk">${combo(res.order.join("-"), "tierce")}</span><br><span class="muted">確定</span>` : `<span class="conf ${race.conf}" title="AI信頼度（本命馬の1着確率）">${race.conf}</span><br>${status(R.date, race)}`}</div>
+      <p class="why">${esc(race.summary || "")}</p></a>`;
+  }
+  function renderRaces(main, R, day) {
+    const ds = S.index.dates, i = ds.indexOf(R.date);
+    let list = allRaces(day).filter(([st]) => R.stadium === "all" || st.code === R.stadium);
+    if (R.stadium === "all") list.sort((a, b) => a[1].start.localeCompare(b[1].start) || a[0].code - b[0].code);
+    const done = list.filter(([, r]) => r.result).length;
+    main.appendChild(el(`<div class="stack">
+      <div class="pagehead" style="margin:0"><h2>レース一覧</h2>
+        <div class="datenav" style="min-width:230px"><a href="${i < ds.length - 1 ? H.races(ds[i + 1]) : "#"}" aria-disabled="${i >= ds.length - 1}" title="前の日" aria-label="前の日">‹</a>
+          <select id="datesel" aria-label="開催日">${ds.map((d) => `<option value="${d}" ${d === R.date ? "selected" : ""}>${dlabel(d)}${d === S.index.latest ? " 最新" : ""}</option>`).join("")}</select>
+          <a href="${i > 0 ? H.races(ds[i - 1]) : "#"}" aria-disabled="${i <= 0}" title="次の日" aria-label="次の日">›</a></div>
+        <span class="muted">${list.length}レース・確定${done}</span></div>
+      <div class="picks"><a class="chip" href="${H.races(R.date)}" aria-current="${R.stadium === "all"}" data-keep>全場（時刻順）</a>${day.venues.map((st) => `<a class="chip" href="${H.races(R.date, st.code)}" aria-current="${R.stadium === st.code}" data-keep>${esc(st.name)}</a>`).join("")}</div>
+      <p class="sub" style="margin:0">おすすめかどうかに関係なく、すべてのレースを表示しています。行をクリックすると、出走表・AIの見立て・全予想師の買い目と理由（見送りの理由も）を確認できます。右のアイコンは予想師ごとの買い目の点数（「-」は見送り、赤枠は的中）。</p>
+      <div class="rowhead"><span>レース</span><span>レース名・本命</span><span class="hb">1着確率</span><span>予想師ごとの点数</span><span style="text-align:right">信頼度 / 結果</span></div>
+      <div class="rows">${list.map(([st, r]) => allRow(R, st, r)).join("")}</div></div>`));
+    main.querySelector("#datesel").addEventListener("change", (e) => { location.hash = H.races(e.target.value, "all"); });
+  }
+
   // ================= レース詳細 =================
   function renderRace(main, R, day) {
     const st = day.venues.find((x) => x.code === R.jcd), race = st && st.races.find((r) => r.rno === R.rno);
     if (!race) { main.appendChild(el(`<p class="empty">レースが見つかりません。<a class="btn ghost" href="${H.yoso(R.date)}">予想一覧へ</a></p>`)); return; }
     setFR(race);
-    const res = race.result, listHref = H.yoso(R.date, "all", S.type), od = hasOdds(race);
+    const res = race.result, listHref = S.from === "yoso" ? H.yoso(R.date, "all", S.type) : H.races(R.date, st.code), od = hasOdds(race);
     const order = race.horses.slice().sort((a, b) => b.win - a.win).map((h) => h.num);
     const mark = (n) => ["◎", "○", "▲", "△", "△"][order.indexOf(n)] || "";
     const pops = race.horses.filter((h) => h.odds).slice().sort((a, b) => a.odds - b.odds).map((h) => h.num);
@@ -398,18 +431,19 @@
     let day = null;
     if (R.date) { try { day = await loadDay(R.date); } catch { main.innerHTML = `<p class="empty">この日のデータを読み込めませんでした。</p>`; return; } }
     if (R !== S.route) return;
-    document.querySelectorAll("nav.main a").forEach((a) => a.setAttribute("aria-current", a.dataset.tab === (R.name === "race" ? "yoso" : R.name) ? "page" : "false"));
+    document.querySelectorAll("nav.main a").forEach((a) => a.setAttribute("aria-current", a.dataset.tab === (R.name === "race" ? (S.from === "yoso" ? "yoso" : "races") : R.name) ? "page" : "false"));
     const d = R.date || S.index.latest;
-    $("#nav-yoso").href = H.yoso(R.name === "yosan" || R.name === "race" ? d : S.index.latest); $("#nav-yosan").href = H.yosan(R.name === "yoso" || R.name === "race" ? d : S.index.latest); $("#nav-seiseki").href = H.seiseki();
+    $("#nav-races").href = H.races(R.name === "yoso" || R.name === "yosan" || R.name === "race" ? d : S.index.latest); $("#nav-yoso").href = H.yoso(R.name === "yosan" || R.name === "race" ? d : S.index.latest); $("#nav-yosan").href = H.yosan(R.name === "yoso" || R.name === "race" ? d : S.index.latest); $("#nav-seiseki").href = H.seiseki();
     main.innerHTML = "";
-    ({ home: renderHome, yoso: renderYoso, race: renderRace, yosan: renderYosan, seiseki: renderSeiseki, kaisetsu: renderKaisetsu })[R.name](main, R, day);
-    const names = { home: "", yoso: "予想", race: "レース", yosan: "予算プラン", seiseki: "成績", kaisetsu: "解説" };
+    ({ home: renderHome, races: renderRaces, yoso: renderYoso, race: renderRace, yosan: renderYosan, seiseki: renderSeiseki, kaisetsu: renderKaisetsu })[R.name](main, R, day);
+    const names = { home: "", races: "レース一覧", yoso: "予想", race: "レース", yosan: "予算プラン", seiseki: "成績", kaisetsu: "解説" };
     document.title = (names[R.name] ? names[R.name] + " | " : "") + "競馬AI予想";
     if (keepScroll === true) window.scrollTo(0, y); else if (typeof keepScroll === "number") window.scrollTo(0, keepScroll);
   }
   function onRoute() {
     const hash = location.hash || H.home(), click = S.clicked; S.clicked = null;
     S.prev = S.route; S.route = parse(hash);
+    if (S.route.name === "yoso" || S.route.name === "races") S.from = S.route.name;
     if (S.route.name === "yoso") { S.type = S.route.type; store.set("type", S.type); }
     if (S.route.name === "seiseki") store.set("period", S.route.period);
     // リンクで進んだときは先頭へ（絞り込みリンクは位置を保つ）。戻る・進むのときは元の位置へ。
@@ -434,7 +468,7 @@
     window.addEventListener("scroll", () => { clearTimeout(S.st); S.st = setTimeout(() => { S.scroll[location.hash || H.home()] = window.scrollY; }, 150); }, { passive: true });
     if ("scrollRestoration" in history) history.scrollRestoration = "manual";
     onRoute();
-    setInterval(() => { if (!document.hidden) { refresh(); if (["home", "yoso", "race"].includes(S.route.name)) render(true); } }, 5 * 60000);
+    setInterval(() => { if (!document.hidden) { refresh(); if (["home", "yoso", "race", "races"].includes(S.route.name)) render(true); } }, 5 * 60000);
     document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
   }
   start();
