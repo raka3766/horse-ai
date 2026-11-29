@@ -71,19 +71,24 @@ def minutes_to(date, start, now):
     return (t - now).total_seconds() / 60
 
 
+def _ok(x):
+    """欠損（None・NaN）でなければ True"""
+    return x is not None and x == x
+
+
 def horse_rows(Dr, win, top3, mkt, win0=None):
-    f = lambda x, n=2: (None if x != x else round(float(x), n))
+    f = lambda x, n=2: (round(float(x), n) if _ok(x) else None)
+    i = lambda x: (int(x) if _ok(x) else None)
     out = []
     for k, r in enumerate(Dr.itertuples()):
-        out.append(dict(num=int(r.num), frame=int(r.frame) if r.frame == r.frame else 0, name=r.horse, sa=f"{r.sex}{int(r.age) if r.age == r.age else ''}",
+        out.append(dict(num=int(r.num), frame=i(r.frame) or 0, name=r.horse, sa=f"{r.sex}{i(r.age) if _ok(r.age) else ''}",
                         carried=f(r.carried, 1), jockey=str(r.jockey), jm=r.jmark if isinstance(r.jmark, str) else "", trainer=str(r.trainer),
                         win=round(float(win[k]), 4), top3=round(float(top3[k]), 4),
                         win0=(round(float(win0[k]), 4) if win0 is not None else round(float(win[k]), 4)),
                         odds=f(r.odds, 1), mkt=(round(float(mkt[k]), 4) if mkt is not None else None),
-                        bw=(int(r.bw) if r.bw == r.bw else None), bwd=(int(r.bw_diff) if r.bw_diff == r.bw_diff else None),
-                        runs=int(r.h_n) if r.h_n == r.h_n else 0, sp=f(r.sp_m3), top3r=f(r.h_top3, 3), l3=f(r.l3_m3, 3), jt3=f(r.j_top3, 3),
-                        days=(int(r.h_days) if r.h_days == r.h_days else None), cls_up=f(r.cls_up), dist_n=int(r.dist_n) if r.dist_n == r.dist_n else 0,
-                        last=(None if r.pn1 != r.pn1 else round(float(r.pn1), 2))))
+                        bw=i(r.bw), bwd=i(r.bw_diff),
+                        runs=i(r.h_n) or 0, sp=f(r.sp_m3), top3r=f(r.h_top3, 3), l3=f(r.l3_m3, 3), jt3=f(r.j_top3, 3),
+                        days=i(r.h_days), cls_up=f(r.cls_up), dist_n=i(r.dist_n) or 0, last=f(r.pn1)))
     return out
 
 

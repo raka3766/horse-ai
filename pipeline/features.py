@@ -39,6 +39,10 @@ def merged(entries=None):
         U = U[U["scratched"].fillna(0) == 0]
     D = U.merge(R, on="race_id", how="inner")
     D = D[D["surface"] != "障害"]
+    # 出馬表だけの日は馬体重・オッズなどが空（None）で入ってくるので、数値列は必ず数値型にそろえる
+    for c in ("bw", "bw_diff", "odds", "carried", "age", "frame", "num", "pop", "time", "last3f", "c_first", "c_last", "place"):
+        if c in D:
+            D[c] = pd.to_numeric(D[c], errors="coerce")
     D["has_result"] = D["place"].notna() & (D["time"].notna() | (D["place"].fillna(0) == 0) & D["status"].fillna("").ne(""))
     D = D.sort_values(["date", "race_id", "num"]).reset_index(drop=True)
     D["n"] = D.groupby("race_id")["num"].transform("size")
