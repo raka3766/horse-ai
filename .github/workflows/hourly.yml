@@ -13,6 +13,7 @@ jobs:
     concurrency: { group: update, cancel-in-progress: false }
     steps:
       - uses: actions/checkout@v4
+        with: { ref: main }
       - uses: actions/setup-python@v5
         with: { python-version: "3.12", cache: pip }
       - run: pip install -r requirements.txt
@@ -23,8 +24,13 @@ jobs:
           git config user.email "actions@users.noreply.github.com"
           git add data/parsed docs/data
           git diff --cached --quiet || git commit -m "data: $(TZ=Asia/Tokyo date '+%F %H:%M') 更新"
-          git pull --rebase -q origin main
-          git push
+          if ! git pull --rebase -q origin main; then
+            # 同時に別の更新が入って競合した場合は、今回の分を捨てて次回に任せる（次の実行で同じ内容が作り直される）
+            git rebase --abort || true
+            echo "::warning::他の更新と競合したため、今回の更新は見送りました（次回に反映されます）"
+            exit 0
+          fi
+          git push || echo "::warning::push に失敗しました（次回に反映されます）"
   # GitHubのスケジュール実行はほとんど起動しないため、次の時刻まで待機して自分で次回を起動する。
   # レースのある時間帯（日本時間 8〜17時）は30分ごと、それ以外は1時間ごと。待機中のジョブは常に1つだけ。
   chain:
