@@ -190,6 +190,9 @@ def main():
         except Exception as e:
             print("odds archive failed:", e)
     er, eu = fetch_entries(now)
+    if len(er):
+        # 馬番が決まる前の出馬表（木曜の発表直後など）は馬が読めないので、馬番が出てから予想する
+        er = er[er.race_id.isin(set(eu.race_id) if len(eu) else set())]
     print("entries:", len(er), "races", sorted(set(er.date)) if len(er) else "")
     D, feats0 = features.build((er, eu) if len(er) else None)
     booster, pay, cfg = PB.load_models()
