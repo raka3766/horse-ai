@@ -113,10 +113,10 @@ def parse_ses(page, key):
                           odds_cname=om.group(1) if om else "", race_l4f=_num(lap.group(1)) if lap else None,
                           race_l3f=_num(lap.group(2)) if lap else None, **h))
         for cls in KINDS:
-            m = re.search(r'<li class="' + cls + r'">(.*?)</li>', blk, flags=re.S)
+            m = re.search(r'<li class="' + cls + r'"[^>]*>(.*?)</li>', blk, flags=re.S)   # 2026-12 に属性(aria-*)が追加されたので属性つきも許す
             if not m:
                 continue
-            for num, yen, pop in re.findall(r'<div class="num">(.*?)</div>\s*<div class="yen">([\d,]+)<span class="unit">円</span></div>\s*(?:<div class="pop">(\d+))?', m.group(1), flags=re.S):
+            for num, yen, pop in re.findall(r'<div class="num"[^>]*>(.*?)</div>\s*<div class="yen"[^>]*>([\d,]+)<span class="unit">円</span></div>\s*(?:<div class="pop"[^>]*>(\d+))?', m.group(1), flags=re.S):
                 pays.append(dict(race_id=rid, kind=cls, combo=_t(num), yen=int(yen.replace(",", "")), pop=_num(pop or "", int)))
     return races, runners, pays
 
