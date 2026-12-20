@@ -9,7 +9,7 @@ permissions:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     concurrency: { group: update, cancel-in-progress: false }
     steps:
       - uses: actions/checkout@v4
@@ -17,12 +17,19 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12", cache: pip }
       - run: pip install -r requirements.txt
+      # 週1回（月曜3時以降の最初の実行）だけ、最新の結果まで含めて朝モデル・直前モデルを学習し直す（5分ほどかかる）
+      - name: weekly retrain
+        run: |
+          today=$(TZ=Asia/Tokyo date +%F)
+          if [ "$(TZ=Asia/Tokyo date +%u)" = "1" ] && [ "$(TZ=Asia/Tokyo date +%-H)" -ge 3 ] && ! grep -q "\"retrained_on\": \"$today\"" models/config.json; then
+            python pipeline/retrain.py || echo "::warning::再学習に失敗しました（前のモデルのまま続けます）"
+          fi
       - run: python pipeline/daily.py
       - name: commit
         run: |
           git config user.name "horse-ai-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add data/parsed docs/data
+          git add data/parsed docs/data models
           git diff --cached --quiet || git commit -m "data: $(TZ=Asia/Tokyo date '+%F %H:%M') 更新"
           if ! git pull --rebase -q origin main; then
             # 同時に別の更新が入って競合した場合は、今回の分を捨てて次回に任せる（次の実行で同じ内容が作り直される）
