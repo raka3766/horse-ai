@@ -6,6 +6,7 @@ import jra
 PARSED = os.path.join(jra.ROOT, "data", "parsed")
 VENUES = {"01": "札幌", "02": "函館", "03": "福島", "04": "新潟", "05": "東京", "06": "中山", "07": "中京", "08": "京都", "09": "阪神", "10": "小倉"}
 KINDS = {"win": "単勝", "place": "複勝", "wakuren": "枠連", "wide": "ワイド", "umaren": "馬連", "umatan": "馬単", "trio": "3連複", "tierce": "3連単"}
+GZ = {"method": "gzip", "mtime": 0}   # 時刻を埋め込まない（中身が同じなら同じファイルになり、無駄なコミットが出ない）
 Z2H = str.maketrans("０１２３４５６７８９", "0123456789")
 
 
@@ -162,7 +163,7 @@ def build(years=None):
             a, b, c = parse_ses(gzip.open(f, "rt", encoding="utf-8").read(), os.path.basename(f)[:18])
             R += a; U += b; P += c
         for name, rows in (("races", R), ("runners", U), ("payouts", P)):
-            pd.DataFrame(rows).to_csv(os.path.join(PARSED, f"{name}_{y}.csv.gz"), index=False)
+            pd.DataFrame(rows).to_csv(os.path.join(PARSED, f"{name}_{y}.csv.gz"), index=False, compression=GZ)
         print(y, len(R), len(U), len(P), flush=True)
 
 
@@ -185,7 +186,7 @@ def update(keys):
             if os.path.exists(path):
                 old = pd.read_csv(path, dtype=dt)
                 part = pd.concat([old[~old["race_id"].isin(set(part["race_id"]))], part], ignore_index=True)
-            part.sort_values("race_id", kind="stable").to_csv(path, index=False)
+            part.sort_values("race_id", kind="stable").to_csv(path, index=False, compression=GZ)
     return len(new["races"])
 
 

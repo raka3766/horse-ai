@@ -46,7 +46,7 @@ def main(y0, y1):
             for rid, od in ex.map(fetch, jobs):
                 got += bool(od)
                 rows += [[rid, *x] for x in od]
-        pd.DataFrame(rows, columns=["race_id", "num", "odds", "place_min", "place_max"]).to_csv(path, index=False)
+        pd.DataFrame(rows, columns=["race_id", "num", "odds", "place_min", "place_max"]).to_csv(path, index=False, compression=parse.GZ)
         print(y, "fetched", got, "/", len(jobs), flush=True)
 
 
